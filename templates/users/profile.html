@@ -1,0 +1,157 @@
+{% extends "users/basic.html" %}
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="row g-4">
+    <!-- Left Column: User Card & Profile Update -->
+    <div class="col-12 col-lg-4">
+      <div class="card border-0 shadow-sm rounded-4 text-center p-4">
+        <i class="fas fa-user-circle fa-5x text-danger mb-3"></i>
+        <h4 class="fw-bold mb-1">{{ user.username }}</h4>
+        <p class="text-muted mb-3">{{ user.email }}</p>
+        <a href="{% url 'reset-password' %}" class="btn btn-outline-secondary btn-sm">
+          <i class="fas fa-key me-1"></i>Change Password
+        </a>
+      </div>
+
+      <div class="card border-0 shadow-sm rounded-4 mt-4">
+        <div class="card-header bg-dark text-white">
+          <h6 class="mb-0"><i class="fas fa-user-edit me-2"></i>Update Profile</h6>
+        </div>
+        <div class="card-body">
+          <form method="POST">
+            {% csrf_token %}
+            {% for field in u_form %}
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
+                {{ field }}
+              </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-danger w-100">Save Changes</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Confirmed E-Tickets & Complete Payment History -->
+    <div class="col-12 col-lg-8">
+      <!-- Confirmed E-Tickets -->
+      <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-success text-white py-3 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0 fs-6 fs-md-5"><i class="fas fa-ticket-alt me-2"></i>Confirmed E-Tickets ({{ bookings.count }})</h5>
+        </div>
+        <div class="card-body p-3 p-md-4">
+          {% if bookings %}
+            <div class="row g-3">
+              {% for booking in bookings %}
+              <div class="col-12 col-md-6">
+                <div class="card border h-100 shadow-sm rounded-3">
+                  <div class="card-body d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                      <h5 class="card-title fw-bold mb-0 fs-6">{{ booking.movie.name }}</h5>
+                      <span class="badge bg-success">Seat {{ booking.seat.seat_number }}</span>
+                    </div>
+                    <p class="small text-muted mb-1"><i class="fas fa-building me-2"></i>{{ booking.theater.name }} ({{ booking.theater.city }})</p>
+                    <p class="small text-muted mb-1"><i class="fas fa-calendar-alt me-2"></i>Show: {{ booking.theater.time|date:"M d, Y h:i A" }}</p>
+                    <p class="small text-muted mb-1"><i class="fas fa-rupee-sign me-2"></i>Paid: ₹{{ booking.amount_paid }}</p>
+                    {% if booking.payment %}
+                      <p class="small text-muted mb-3 font-monospace" style="font-size: 0.72rem;">
+                        Txn: {{ booking.payment.razorpay_payment_id|default:booking.payment.razorpay_order_id }}
+                      </p>
+                    {% endif %}
+                    <a href="{% url 'download_ticket_pdf' booking.id %}" class="btn btn-outline-danger btn-sm w-100 mt-auto">
+                      <i class="fas fa-file-pdf me-1"></i>Download PDF E-Ticket
+                    </a>
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="text-center py-4">
+              <i class="fas fa-ticket-alt fa-3x text-muted mb-3"></i>
+              <p class="text-muted mb-3">No confirmed bookings yet. Grab your seats for a show today!</p>
+              <a href="{% url 'movie_list' %}" class="btn btn-danger">Browse Movies</a>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Complete Payment & Transaction History (Task 4) -->
+      <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0 fs-6 fs-md-5"><i class="fas fa-receipt me-2"></i>Payment & Transaction History ({{ payments.count }})</h5>
+        </div>
+        <div class="card-body p-0">
+          {% if payments %}
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                  <tr>
+                    <th class="ps-3">Movie & Seats</th>
+                    <th>Order / Txn ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th class="pe-3 text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for pay in payments %}
+                  <tr>
+                    <td class="ps-3">
+                      <div class="fw-bold">{{ pay.theater.movie.name }}</div>
+                      <div class="text-muted" style="font-size: 0.75rem;">
+                        {{ pay.theater.name }} • Seats:
+                        {% for s in pay.seats.all %}{{ s.seat_number }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                      </div>
+                      <div class="text-muted" style="font-size: 0.72rem;">{{ pay.created_at|date:"d M Y, h:i A" }}</div>
+                    </td>
+                    <td class="font-monospace" style="font-size: 0.72rem;">
+                      <div>Order: {{ pay.razorpay_order_id }}</div>
+                      {% if pay.razorpay_payment_id %}
+                        <div class="text-success">Txn: {{ pay.razorpay_payment_id }}</div>
+                      {% endif %}
+                    </td>
+                    <td class="fw-bold">₹{{ pay.amount }}</td>
+                    <td>
+                      {% if pay.status == 'SUCCESS' %}
+                        <span class="badge bg-success">SUCCESS</span>
+                      {% elif pay.status == 'PENDING' %}
+                        <span class="badge bg-warning text-dark">PENDING</span>
+                      {% elif pay.status == 'FAILED' %}
+                        <span class="badge bg-danger">FAILED</span>
+                      {% else %}
+                        <span class="badge bg-secondary">EXPIRED</span>
+                      {% endif %}
+                    </td>
+                    <td class="pe-3 text-end">
+                      {% if pay.status == 'PENDING' %}
+                        <a href="{% url 'checkout_payment' pay.id %}" class="btn btn-sm btn-warning fw-semibold">
+                          Resume Pay
+                        </a>
+                      {% elif pay.status == 'FAILED' or pay.status == 'EXPIRED' %}
+                        <a href="{% url 'retry_payment' pay.id %}" class="btn btn-sm btn-outline-danger fw-semibold">
+                          <i class="fas fa-redo me-1"></i>Retry Payment
+                        </a>
+                      {% else %}
+                        <span class="text-success small fw-semibold"><i class="fas fa-check-circle"></i> Paid</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="text-center text-muted py-4 small">
+              No payment transactions recorded yet.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('form input').forEach(el => el.classList.add('form-control'));
+</script>
+{% endblock %}

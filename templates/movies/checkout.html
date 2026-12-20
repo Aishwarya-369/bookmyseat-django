@@ -1,0 +1,142 @@
+{% extends "users/basic.html" %}
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+          <h5 class="mb-0 fs-6 fs-md-5"><i class="fas fa-shield-alt text-success me-2"></i>Complete Your Booking</h5>
+          <span class="badge bg-warning text-dark fs-6" id="timerBadge">
+            <i class="fas fa-hourglass-half me-1"></i><span id="countdown">02:00</span>
+          </span>
+        </div>
+        <div class="card-body p-3 p-md-4">
+          <div class="alert alert-warning small mb-4">
+            <i class="fas fa-clock me-1"></i>
+            Your seats are temporarily locked for <strong>2 minutes</strong>. Complete payment before the timer hits 00:00 or they will be released automatically.
+          </div>
+
+          <h5 class="fw-bold mb-1">{{ payment.theater.movie.name }}</h5>
+          <p class="text-muted small mb-3">{{ payment.theater.name }} ({{ payment.theater.city }}) • {{ payment.theater.time|date:"d M Y, h:i A" }}</p>
+
+          <ul class="list-group mb-4">
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Reserved Seats</span>
+              <strong class="text-success">{% for s in seats %}{{ s.seat_number }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>
+            </li>
+            <li class="list-group-item d-flex justify-content-between">
+              <span>Order Reference</span>
+              <span class="font-monospace small">{{ payment.razorpay_order_id }}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between bg-light">
+              <span class="fw-bold">Total Payable</span>
+              <span class="fw-bold fs-5 text-danger">₹{{ payment.amount }}</span>
+            </li>
+          </ul>
+
+          {% if use_real_razorpay %}
+            <button id="rzp-button" class="btn btn-danger btn-lg w-100 mb-2">
+              <i class="fas fa-credit-card me-2"></i>Pay ₹{{ payment.amount }} with Razorpay
+            </button>
+          {% else %}
+            <form method="POST" action="{% url 'verify_payment' payment.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="demo_checkout" value="1" />
+              <button type="submit" class="btn btn-success btn-lg w-100 mb-2">
+                <i class="fas fa-check-circle me-2"></i>Pay ₹{{ payment.amount }} (Razorpay Test Mode)
+              </button>
+            </form>
+
+            <form method="POST" action="{% url 'fail_payment' payment.id %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger w-100 mb-2">
+                <i class="fas fa-times-circle me-1"></i>Simulate Failed Payment (Releases Seats)
+              </button>
+            </form>
+          {% endif %}
+
+          <a href="{% url 'book_seats' payment.theater.id %}?selected={% for s in seats %}{{ s.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+             class="btn btn-outline-primary w-100 mb-2">
+            <i class="fas fa-edit me-1"></i>Modify Seat Selection
+          </a>
+
+          <a href="{% url 'cancel_payment' payment.id %}" class="btn btn-outline-secondary w-100">
+            Cancel & Release Seats
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<form id="razorpayVerifyForm" method="POST" action="{% url 'verify_payment' payment.id %}" style="display:none;">
+  {% csrf_token %}
+  <input type="hidden" name="razorpay_payment_id" id="razorpay_payment_id" />
+  <input type="hidden" name="razorpay_order_id" id="razorpay_order_id" />
+  <input type="hidden" name="razorpay_signature" id="razorpay_signature" />
+</form>
+
+<form id="razorpayFailForm" method="POST" action="{% url 'fail_payment' payment.id %}" style="display:none;">
+  {% csrf_token %}
+  <input type="hidden" name="razorpay_payment_id" id="failed_payment_id" />
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let remaining = Number("{{ remaining_seconds }}");
+  const countdownEl = document.getElementById('countdown');
+  const cancelUrl = "{% url 'cancel_payment' payment.id %}";
+
+  function updateTimer() {
+    if (remaining <= 0) {
+      countdownEl.textContent = "00:00";
+      window.location.href = cancelUrl;
+      return;
+    }
+    const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
+    const secs = String(remaining % 60).padStart(2, '0');
+    countdownEl.textContent = `${mins}:${secs}`;
+    remaining -= 1;
+  }
+  updateTimer();
+  setInterval(updateTimer, 1000);
+</script>
+
+{% if use_real_razorpay %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+  const options = {
+    "key": "{{ razorpay_key_id }}",
+    "amount": "{{ amount_paise }}",
+    "currency": "INR",
+    "name": "BookMySeat",
+    "description": "Movie Ticket Booking",
+    "order_id": "{{ payment.razorpay_order_id }}",
+    "handler": function (response) {
+      document.getElementById('razorpay_payment_id').value = response.razorpay_payment_id;
+      document.getElementById('razorpay_order_id').value = response.razorpay_order_id;
+      document.getElementById('razorpay_signature').value = response.razorpay_signature;
+      document.getElementById('razorpayVerifyForm').submit();
+    },
+    "prefill": {
+      "name": "{{ request.user.username }}",
+      "email": "{{ request.user.email }}"
+    },
+    "theme": {
+      "color": "#f84464"
+    }
+  };
+  const rzp1 = new Razorpay(options);
+  rzp1.on('payment.failed', function (response) {
+    const failedId = response.error && response.error.metadata ? response.error.metadata.payment_id : '';
+    document.getElementById('failed_payment_id').value = failedId;
+    document.getElementById('razorpayFailForm').submit();
+  });
+  document.getElementById('rzp-button').onclick = function (e) {
+    rzp1.open();
+    e.preventDefault();
+  };
+</script>
+{% endif %}
+{% endblock %}

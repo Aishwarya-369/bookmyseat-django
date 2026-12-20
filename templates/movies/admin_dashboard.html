@@ -1,0 +1,299 @@
+{% extends "users/basic.html" %}
+{% block content %}
+<div class="container py-4">
+  <!-- Header + CSV Export + Django Admin -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h2 class="fw-bold mb-0"><i class="fas fa-chart-pie text-danger me-2"></i>Admin Analytics Dashboard</h2>
+      <p class="text-muted small mb-0">Real-time revenue, occupancy, peak hours, cancellations, and user growth</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'export_admin_csv' %}?start_date={{ start_date }}&end_date={{ end_date }}"
+         class="btn btn-success btn-sm">
+        <i class="fas fa-file-csv me-1"></i>Export CSV Report
+      </a>
+      <a href="/admin/" class="btn btn-dark btn-sm">
+        <i class="fas fa-cog me-1"></i>Django Admin
+      </a>
+    </div>
+  </div>
+
+  <!-- Custom Date Range Filter -->
+  <form method="GET" class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4 col-sm-6">
+        <label class="form-label small fw-semibold mb-1">Start Date</label>
+        <input type="date" name="start_date" value="{{ start_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-4 col-sm-6">
+        <label class="form-label small fw-semibold mb-1">End Date</label>
+        <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button type="submit" class="btn btn-danger btn-sm flex-grow-1">
+          <i class="fas fa-filter me-1"></i>Apply Date Filter
+        </button>
+        {% if start_date or end_date %}
+        <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  <!-- Daily / Weekly / Monthly / Yearly Revenue Cards -->
+  <div class="row g-3 mb-3">
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-success text-white">
+        <div class="small opacity-75">Daily Revenue (Today)</div>
+        <h3 class="fw-bold mb-0">₹{{ daily_revenue }}</h3>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-primary text-white">
+        <div class="small opacity-75">Weekly Revenue (7 Days)</div>
+        <h3 class="fw-bold mb-0">₹{{ weekly_revenue }}</h3>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-dark text-white">
+        <div class="small opacity-75">Monthly Revenue (30 Days)</div>
+        <h3 class="fw-bold mb-0">₹{{ monthly_revenue }}</h3>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-danger text-white">
+        <div class="small opacity-75">Yearly Revenue (365 Days)</div>
+        <h3 class="fw-bold mb-0">₹{{ yearly_revenue }}</h3>
+      </div>
+    </div>
+  </div>
+
+  <!-- Secondary Operational KPIs -->
+  <div class="row g-3 mb-4">
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="text-muted small">Filtered Total Revenue / Tickets</div>
+        <div class="fw-bold fs-5 text-dark">₹{{ total_revenue }} <span class="badge bg-primary ms-1">{{ total_bookings }} tickets</span></div>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="text-muted small">Peak Booking Hour</div>
+        <div class="fw-bold fs-5 text-danger"><i class="fas fa-clock me-1"></i>{{ peak_hour_label }}</div>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="text-muted small">Cancellation & Refund Stats</div>
+        <div class="fw-bold fs-6 text-dark">
+          {{ cancelled_total }} Cancelled ({{ cancellation_rate }}%) • {{ payment_stats.refunded_count|default:0 }} Refunded
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+        <div class="text-muted small">User Growth</div>
+        <div class="fw-bold fs-5 text-success">{{ total_users }} Users <small class="text-muted fs-6">(+{{ new_users_30d }} in 30d)</small></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row 1: Booking Trends & Peak Booking Hours -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+        <h5 class="fw-bold mb-3">Booking Trends (Daily Tickets)</h5>
+        <canvas id="trendsChart" height="210"></canvas>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+        <h5 class="fw-bold mb-3">Peak Booking Hours (24-Hour Distribution)</h5>
+        <canvas id="hoursChart" height="210"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row 2: Popular Movies, Top Theaters & User Growth -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+        <h5 class="fw-bold mb-3">Most Booked Movies</h5>
+        <canvas id="moviesChart" height="220"></canvas>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+        <h5 class="fw-bold mb-3">Top Theaters (Revenue ₹)</h5>
+        <canvas id="theatersChart" height="220"></canvas>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+        <h5 class="fw-bold mb-3">User Growth (New Signups)</h5>
+        <canvas id="usersChart" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detailed Tables: Theater Occupancy & Top Movies -->
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-dark text-white fw-semibold">Top-Performing Theaters & Occupancy %</div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Theater & Movie</th>
+                <th>Occupancy</th>
+                <th>Tickets</th>
+                <th>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for t in busiest_theaters %}
+              <tr>
+                <td>
+                  <strong>{{ t.name }}</strong> <span class="badge bg-light text-dark border">{{ t.city }}</span><br>
+                  <small class="text-muted">{{ t.movie.name }}</small>
+                </td>
+                <td style="min-width: 140px;">
+                  <div class="d-flex justify-content-between small mb-1">
+                    <span>{{ t.booked_seats }}/{{ t.total_seats }}</span>
+                    <strong>{{ t.occupancy_pct }}%</strong>
+                  </div>
+                  <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-success occupancy-bar" data-width="{{ t.occupancy_pct }}"></div>
+                  </div>
+                </td>
+                <td>{{ t.booking_count }}</td>
+                <td class="fw-semibold">₹{{ t.revenue|default:"0.00" }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="4" class="text-center text-muted py-3">No theater data yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-dark text-white fw-semibold">Most Booked Movies Breakdown</div>
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr><th>Movie</th><th>Tickets</th><th>Revenue</th></tr>
+          </thead>
+          <tbody>
+            {% for m in popular_movies %}
+            <tr>
+              <td class="fw-semibold">{{ m.name }}</td>
+              <td>{{ m.booking_count }}</td>
+              <td>₹{{ m.revenue|default:"0.00" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="3" class="text-center text-muted py-3">No bookings yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ movie_labels|json_script:"movie-labels" }}
+{{ movie_counts|json_script:"movie-counts" }}
+{{ theater_labels|json_script:"theater-labels" }}
+{{ theater_revenues|json_script:"theater-revenues" }}
+{{ trend_labels|json_script:"trend-labels" }}
+{{ trend_tickets|json_script:"trend-tickets" }}
+{{ hour_labels|json_script:"hour-labels" }}
+{{ hour_counts|json_script:"hour-counts" }}
+{{ user_growth_labels|json_script:"user-growth-labels" }}
+{{ user_growth_counts|json_script:"user-growth-counts" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  document.querySelectorAll('.occupancy-bar').forEach(el => {
+    el.style.width = `${el.dataset.width}%`;
+  });
+
+  const parseData = (id) => JSON.parse(document.getElementById(id).textContent);
+
+  new Chart(document.getElementById('trendsChart'), {
+    type: 'line',
+    data: {
+      labels: parseData('trend-labels'),
+      datasets: [{
+        label: 'Tickets Booked',
+        data: parseData('trend-tickets'),
+        borderColor: '#0d6efd',
+        backgroundColor: 'rgba(13, 110, 253, 0.12)',
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: { responsive: true }
+  });
+
+  new Chart(document.getElementById('hoursChart'), {
+    type: 'bar',
+    data: {
+      labels: parseData('hour-labels'),
+      datasets: [{
+        label: 'Bookings',
+        data: parseData('hour-counts'),
+        backgroundColor: '#fd7e14',
+        borderRadius: 4
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById('moviesChart'), {
+    type: 'bar',
+    data: {
+      labels: parseData('movie-labels'),
+      datasets: [{
+        label: 'Tickets Sold',
+        data: parseData('movie-counts'),
+        backgroundColor: '#f84464',
+        borderRadius: 6
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById('theatersChart'), {
+    type: 'doughnut',
+    data: {
+      labels: parseData('theater-labels'),
+      datasets: [{
+        data: parseData('theater-revenues'),
+        backgroundColor: ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1', '#20c997']
+      }]
+    },
+    options: { responsive: true }
+  });
+
+  new Chart(document.getElementById('usersChart'), {
+    type: 'line',
+    data: {
+      labels: parseData('user-growth-labels'),
+      datasets: [{
+        label: 'New Users',
+        data: parseData('user-growth-counts'),
+        borderColor: '#198754',
+        backgroundColor: 'rgba(25, 135, 84, 0.15)',
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: { responsive: true }
+  });
+</script>
+{% endblock %}

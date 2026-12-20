@@ -1,0 +1,195 @@
+{% extends "users/basic.html" %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-0"><i class="fas fa-film text-danger me-2"></i>Discover Movies</h2>
+    <span class="badge bg-dark fs-6 px-3 py-2">{{ total_matching }} matching movie(s)</span>
+  </div>
+
+  <!-- Advanced Search, Filter & Sort Card -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <form method="GET" action="{% url 'movie_list' %}" class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold text-muted">Search Title or Cast</label>
+          <input type="text" name="search" value="{{ search_query }}" class="form-control" placeholder="Search title or actor..." />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">Genre</label>
+          <select name="genre" class="form-select">
+            <option value="">All Genres</option>
+            {% for g in genres %}
+              <option value="{{ g.id }}" {% if selected_genre == g.id|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">Language</label>
+          <select name="language" class="form-select">
+            <option value="">All Languages</option>
+            {% for lang in languages %}
+              <option value="{{ lang.id }}" {% if selected_language == lang.id|stringformat:"s" %}selected{% endif %}>{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">City</label>
+          <select name="city" class="form-select">
+            <option value="">All Cities</option>
+            {% for c in cities %}
+              <option value="{{ c }}" {% if selected_city == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">Theater</label>
+          <select name="theater" class="form-select">
+            <option value="">All Theaters</option>
+            {% for t in theater_names %}
+              <option value="{{ t }}" {% if selected_theater == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold text-muted">Released On / After</label>
+          <input type="date" name="release_date" value="{{ selected_release }}" class="form-control" />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">Min Rating</label>
+          <select name="rating" class="form-select">
+            <option value="">Any Rating</option>
+            <option value="9" {% if selected_rating == "9" %}selected{% endif %}>9.0+ ★</option>
+            <option value="8.5" {% if selected_rating == "8.5" %}selected{% endif %}>8.5+ ★</option>
+            <option value="8" {% if selected_rating == "8" %}selected{% endif %}>8.0+ ★</option>
+            <option value="7" {% if selected_rating == "7" %}selected{% endif %}>7.0+ ★</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold text-muted">Show Timing</label>
+          <select name="timing" class="form-select">
+            <option value="">Any Time</option>
+            <option value="morning" {% if selected_timing == "morning" %}selected{% endif %}>Morning (6AM–12PM)</option>
+            <option value="afternoon" {% if selected_timing == "afternoon" %}selected{% endif %}>Afternoon (12PM–5PM)</option>
+            <option value="evening" {% if selected_timing == "evening" %}selected{% endif %}>Evening (5PM–9PM)</option>
+            <option value="night" {% if selected_timing == "night" %}selected{% endif %}>Night (9PM–6AM)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold text-muted">Sort By</label>
+          <select name="sort" class="form-select">
+            <option value="popularity" {% if sort_by == "popularity" %}selected{% endif %}>Popularity</option>
+            <option value="newest" {% if sort_by == "newest" %}selected{% endif %}>Newest Releases</option>
+            <option value="rating" {% if sort_by == "rating" %}selected{% endif %}>Highest Rating</option>
+            <option value="price_low" {% if sort_by == "price_low" %}selected{% endif %}>Price: Low to High</option>
+            <option value="price_high" {% if sort_by == "price_high" %}selected{% endif %}>Price: High to Low</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button type="submit" class="btn btn-danger w-100"><i class="fas fa-filter me-1"></i>Apply</button>
+          {% if has_active_filters or sort_by != "popularity" %}
+            <a href="{% url 'movie_list' %}" class="btn btn-outline-secondary" title="Clear Filters"><i class="fas fa-times"></i></a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Movie Grid -->
+  <div class="row g-4">
+    {% for movie in movies %}
+    <div class="col-lg-3 col-md-4 col-sm-6">
+      <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+        <div class="position-relative">
+          <img src="{{ movie.display_poster }}" class="w-100" style="height: 310px; object-fit: cover;" alt="{{ movie.name }}" />
+          <span class="badge bg-dark position-absolute bottom-0 start-0 m-2">
+            <i class="fas fa-star text-warning me-1"></i>{{ movie.rating }}/10
+          </span>
+          <span class="badge bg-danger position-absolute top-0 end-0 m-2">
+            ₹{{ movie.ticket_price }}
+          </span>
+        </div>
+        <div class="card-body d-flex flex-column">
+          <h5 class="fw-bold mb-1">{{ movie.name }}</h5>
+          <p class="small text-muted mb-2"><i class="far fa-calendar-alt me-1"></i>{{ movie.release_date|date:"d M Y" }}</p>
+          <div class="mb-2">
+            {% for g in movie.genres.all %}
+              <span class="badge bg-light text-dark border">{{ g.name }}</span>
+            {% endfor %}
+            {% for l in movie.languages.all %}
+              <span class="badge bg-secondary-subtle text-secondary">{{ l.name }}</span>
+            {% endfor %}
+          </div>
+          <p class="small text-muted mb-2"><strong>Cast:</strong> {{ movie.cast|truncatewords:8 }}</p>
+          <p class="small text-muted flex-grow-1">{{ movie.description|truncatewords:14 }}</p>
+          <a href="{% url 'theater_list' movie.id %}" class="btn btn-danger w-100 mt-2">
+            Select Showtime & Trailer
+          </a>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="col-12 text-center py-5">
+      <i class="fas fa-search fa-3x text-muted mb-3"></i>
+      <h5>No movies found for this combination.</h5>
+      <a href="{% url 'movie_list' %}" class="btn btn-outline-danger mt-2">Show All Movies</a>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if page_obj.has_other_pages %}
+  <nav aria-label="Movie pagination" class="mt-4">
+    <ul class="pagination justify-content-center">
+      {% if page_obj.has_previous %}
+        <li class="page-item">
+          <a class="page-link text-danger" href="?page={{ page_obj.previous_page_number }}&search={{ search_query }}&genre={{ selected_genre }}&language={{ selected_language }}&city={{ selected_city }}&theater={{ selected_theater }}&release_date={{ selected_release }}&rating={{ selected_rating }}&timing={{ selected_timing }}&sort={{ sort_by }}">Previous</a>
+        </li>
+      {% endif %}
+      {% for num in page_obj.paginator.page_range %}
+        <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+          <a class="page-link {% if page_obj.number == num %}bg-danger border-danger{% else %}text-danger{% endif %}" href="?page={{ num }}&search={{ search_query }}&genre={{ selected_genre }}&language={{ selected_language }}&city={{ selected_city }}&theater={{ selected_theater }}&release_date={{ selected_release }}&rating={{ selected_rating }}&timing={{ selected_timing }}&sort={{ sort_by }}">{{ num }}</a>
+        </li>
+      {% endfor %}
+      {% if page_obj.has_next %}
+        <li class="page-item">
+          <a class="page-link text-danger" href="?page={{ page_obj.next_page_number }}&search={{ search_query }}&genre={{ selected_genre }}&language={{ selected_language }}&city={{ selected_city }}&theater={{ selected_theater }}&release_date={{ selected_release }}&rating={{ selected_rating }}&timing={{ selected_timing }}&sort={{ sort_by }}">Next</a>
+        </li>
+      {% endif %}
+    </ul>
+  </nav>
+  {% endif %}
+
+  <!-- Recommended for You -->
+  {% if recommended_movies %}
+  <hr class="my-5" />
+  <div class="mb-3">
+    <h3 class="fw-bold mb-1"><i class="fas fa-magic text-danger me-2"></i>Recommended for You</h3>
+    <p class="text-muted small">Personalized based on your booking history and recently viewed movies</p>
+  </div>
+  <div class="row g-4">
+    {% for rec in recommended_movies %}
+    <div class="col-lg-3 col-md-4 col-sm-6">
+      <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+        <div class="position-relative">
+          <img src="{{ rec.display_poster }}" class="w-100" style="height: 240px; object-fit: cover;" alt="{{ rec.name }}" />
+          <span class="badge bg-dark position-absolute bottom-0 start-0 m-2">
+            <i class="fas fa-star text-warning me-1"></i>{{ rec.rating }}/10
+          </span>
+        </div>
+        <div class="card-body d-flex flex-column">
+          <h6 class="fw-bold mb-1">{{ rec.name }}</h6>
+          <div class="mb-2">
+            {% for g in rec.genres.all %}
+              <span class="badge bg-light text-dark border">{{ g.name }}</span>
+            {% endfor %}
+          </div>
+          <a href="{% url 'theater_list' rec.id %}" class="btn btn-outline-danger btn-sm w-100 mt-auto">Book Now</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

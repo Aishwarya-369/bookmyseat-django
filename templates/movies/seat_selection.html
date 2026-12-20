@@ -1,0 +1,174 @@
+{% extends "users/basic.html" %}
+{% block content %}
+<style>
+  .screen-arc {
+    height: 18px;
+    background: linear-gradient(to bottom, #adb5bd, #e9ecef);
+    border-radius: 50% / 100% 100% 0 0;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15);
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto 28px auto;
+  }
+  .seat-grid-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .seat-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 580px;
+    margin: 0 auto;
+  }
+  .seat-checkbox {
+    display: none;
+  }
+  .seat-label,
+  .seat-booked,
+  .seat-locked {
+    width: 48px;
+    height: 44px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 0.85rem;
+    user-select: none;
+  }
+  .seat-label {
+    cursor: pointer;
+    border: 2px solid #198754;
+    color: #198754;
+    background-color: #fff;
+    transition: all 0.15s ease;
+  }
+  .seat-checkbox:checked + .seat-label {
+    background-color: #198754;
+    color: #fff;
+    transform: scale(1.06);
+  }
+  .seat-booked {
+    background-color: #dee2e6;
+    color: #6c757d;
+    border: 2px solid #ced4da;
+    cursor: not-allowed;
+  }
+  .seat-locked {
+    background-color: #fff3cd;
+    color: #856404;
+    border: 2px solid #ffc107;
+    cursor: not-allowed;
+  }
+
+  /* Tablet adjustments */
+  @media (max-width: 991.98px) {
+    .seat-grid {
+      max-width: 500px;
+    }
+  }
+
+  /* Mobile phone adjustments */
+  @media (max-width: 575.98px) {
+    .seat-grid {
+      gap: 6px;
+      max-width: 100%;
+    }
+    .seat-label,
+    .seat-booked,
+    .seat-locked {
+      width: 40px;
+      height: 38px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+    }
+    .checkout-sticky-bar {
+      position: sticky;
+      bottom: 8px;
+      z-index: 1020;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      border: 1px solid #dee2e6;
+    }
+  }
+</style>
+
+<div class="container py-3 py-md-4">
+  <div class="card border-0 shadow-sm rounded-4 p-3 p-md-4">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-start align-items-lg-center border-bottom pb-3 mb-4 gap-3">
+      <div>
+        <h4 class="fw-bold mb-1 fs-5 fs-md-4">{{ theater.movie.name }} — {{ theater.name }} ({{ theater.screen_name }})</h4>
+        <p class="text-muted small mb-0">
+          <i class="far fa-clock me-1"></i>{{ theater.time|date:"d M Y, h:i A" }} • Price: <strong>₹{{ theater.price }}</strong> / seat
+        </p>
+      </div>
+      <div class="d-flex flex-wrap gap-2 gap-md-3 small">
+        <span><span class="badge border border-success text-success">A1</span> Available</span>
+        <span><span class="badge bg-success">A1</span> Selected</span>
+        <span><span class="badge bg-warning text-dark">A1</span> Held (2m Lock)</span>
+        <span><span class="badge bg-secondary">A1</span> Booked</span>
+      </div>
+    </div>
+
+    <div class="text-center text-muted small mb-2">ALL EYES THIS WAY PLEASE</div>
+    <div class="screen-arc"></div>
+
+    <form method="POST" id="seatForm">
+      {% csrf_token %}
+      <div class="seat-grid-wrapper mb-4">
+        <div class="seat-grid">
+          {% for seat in seats %}
+            {% if seat.is_booked %}
+              <div class="seat-booked" title="Already Booked">{{ seat.seat_number }}</div>
+            {% elif seat.is_locked %}
+              <div class="seat-locked" title="Temporarily reserved for 2 minutes">{{ seat.seat_number }}</div>
+            {% else %}
+              <div>
+                <input type="checkbox" class="seat-checkbox" name="seats" value="{{ seat.id }}" id="seat_{{ seat.id }}" data-price="{{ theater.price }}" data-label="{{ seat.seat_number }}" />
+                <label class="seat-label" for="seat_{{ seat.id }}">{{ seat.seat_number }}</label>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="bg-light rounded-3 p-3 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3 checkout-sticky-bar">
+        <div>
+          <span class="text-muted small d-block">Selected Seats: <strong id="selectedSeatNames" class="text-dark">None</strong></span>
+          <span class="fs-5 fw-bold text-danger">Total: ₹<span id="totalPrice">0.00</span></span>
+        </div>
+        <button type="submit" class="btn btn-danger btn-lg px-4 w-100 w-sm-auto" id="proceedBtn" disabled>
+          Lock Seats & Proceed to Pay <i class="fas fa-lock ms-2"></i>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const checkboxes = document.querySelectorAll('.seat-checkbox');
+  const seatNamesEl = document.getElementById('selectedSeatNames');
+  const totalPriceEl = document.getElementById('totalPrice');
+  const proceedBtn = document.getElementById('proceedBtn');
+
+  function updateSummary() {
+    let selected = [];
+    let total = 0;
+    checkboxes.forEach(cb => {
+      if (cb.checked) {
+        selected.push(cb.dataset.label);
+        total += parseFloat(cb.dataset.price);
+      }
+    });
+    seatNamesEl.textContent = selected.length ? selected.join(', ') : 'None';
+    totalPriceEl.textContent = total.toFixed(2);
+    proceedBtn.disabled = selected.length === 0;
+  }
+
+  checkboxes.forEach(cb => cb.addEventListener('change', updateSummary));
+</script>
+{% endblock %}
