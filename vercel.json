@@ -1,14 +1,14 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "bookmyseat/wsgi.py": {
-      "maxDuration": 60
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "bookmyseat/wsgi.py"
-    }
-  ]
+"builds": [
+{
+"src": "bookmyseat/wsgi.py",
+"use": "@vercel/python"
+}
+],
+"routes": [
+{
+"src": "/(.*)",
+"dest": "bookmyseat/wsgi.py"
+}
+]
 }
